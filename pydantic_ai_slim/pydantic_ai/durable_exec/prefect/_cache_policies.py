@@ -376,11 +376,18 @@ def _unset_newer_fields(obj: object) -> frozenset[str]:
         unset.add('compaction_survival')
     if isinstance(obj, _CapabilityInstructionPart):
         # Both decide whether `ReinjectSystemPrompt` replaces or removes the lowered prompt in later requests.
-        if obj.dynamic_ref is None:
-            unset.add('dynamic_ref')
-        if not obj.forwarded:
-            unset.add('forwarded')
+        unset |= _unset_newer_capability_instruction_fields(obj)
     return frozenset(unset)
+
+
+def _unset_newer_capability_instruction_fields(part: _CapabilityInstructionPart) -> set[str]:
+    """The fields of `_unset_newer_fields` that only a lowered system prompt has."""
+    unset: set[str] = set()
+    if part.dynamic_ref is None:
+        unset.add('dynamic_ref')
+    if not part.forwarded:
+        unset.add('forwarded')
+    return unset
 
 
 def _unset_newer_tool_definition_fields(tool: ToolDefinition) -> set[str]:
