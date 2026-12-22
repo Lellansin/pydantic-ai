@@ -814,7 +814,6 @@ DEFAULT_PROFILE: ModelProfile = {
     'supports_text_output': True,
     'supports_tool_return_schema': False,
     'supports_json_schema_output': False,
-    'supports_json_schema_output_with_function_tools': True,
     'supports_json_object_output': False,
     'supports_image_output': False,
     'supports_audio_input': False,
