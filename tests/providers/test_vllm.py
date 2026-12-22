@@ -11,6 +11,7 @@ from pydantic_ai.direct import model_request as direct_model_request
 from pydantic_ai.exceptions import UserError
 from pydantic_ai.models import ModelRequestParameters
 from pydantic_ai.output import NativeOutput, PromptedOutput
+from pydantic_ai.profiles import ModelProfile
 from pydantic_ai.profiles.google import GoogleJsonSchemaTransformer
 from pydantic_ai.profiles.openai import (
     OpenAIJsonSchemaTransformer,
@@ -157,6 +158,7 @@ def test_vllm_provider_profile_overrides() -> None:
         assert profile.get('openai_chat_supports_multiple_system_messages', True) is False
         assert profile.get('openai_chat_supports_document_input', True) is False
         assert profile.get('supports_tool_return_schema', True) is False
+        assert profile.get('supports_json_schema_output_with_function_tools', True) is False
         assert profile.get('native_output_requires_schema_in_instructions', False) is True
 
 
@@ -379,3 +381,50 @@ async def test_vllm_provider_round_trips_thinking_field(allow_model_requests: No
     assistant_message = get_mock_chat_completion_kwargs(mock_client)[1]['messages'][1]
     assert assistant_message[thinking_field] == 'Consider France.'
     assert assistant_message['content'] is None
+
+
+async def test_vllm_provider_native_output_with_function_tools_raises(allow_model_requests: None) -> None:
+    """`VLLMProvider` rejects `NativeOutput` combined with function tools before sending a request (issue #6552).
+
+    vLLM's guided decoding constrains the entire generation to the output schema, so function-tool calls cannot be
+    emitted alongside `response_format: json_schema`.
+    """
+    response = completion_message(ChatCompletionMessage(content='{"city": "Paris"}', role='assistant'))
+    mock_client = MockOpenAI.create_mock(response)
+    model = OpenAIChatModel('Qwen/Qwen3-32B', provider=VLLMProvider(openai_client=mock_client))
+    agent = Agent(model, output_type=NativeOutput(CityLocation))
+
+    @agent.tool_plain
+    def lookup_city() -> str:
+        return 'Paris'
+
+    with pytest.raises(
+        UserError,
+        match=r'This model does not support `NativeOutput` and function tools at the same time\. Use `output_type=ToolOutput\(\.\.\.\)` instead\.',
+    ):
+        await agent.run('What is the capital of France?')
+
+    assert get_mock_chat_completion_kwargs(mock_client) == []
+
+
+async def test_vllm_provider_native_output_with_function_tools_profile_override(allow_model_requests: None) -> None:
+    """A caller can explicitly opt in via `profile=ModelProfile(supports_json_schema_output_with_function_tools=True)`."""
+    response = completion_message(ChatCompletionMessage(content='{"city": "Paris"}', role='assistant'))
+    mock_client = MockOpenAI.create_mock(response)
+    model = OpenAIChatModel(
+        'Qwen/Qwen3-32B',
+        provider=VLLMProvider(openai_client=mock_client),
+        profile=ModelProfile(supports_json_schema_output_with_function_tools=True),
+    )
+    agent = Agent(model, output_type=NativeOutput(CityLocation))
+
+    @agent.tool_plain
+    def lookup_city() -> str:
+        return 'Paris'
+
+    result = await agent.run('What is the capital of France?')
+
+    assert result.output == CityLocation(city='Paris')
+    kwargs = get_mock_chat_completion_kwargs(mock_client)[0]
+    assert kwargs['response_format']['type'] == 'json_schema'
+    assert [t['function']['name'] for t in kwargs['tools']] == ['lookup_city']

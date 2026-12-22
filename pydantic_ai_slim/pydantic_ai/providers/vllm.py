@@ -127,6 +127,9 @@ class VLLMProvider(_OpenAISDKProvider):
                 openai_chat_supports_multiple_system_messages=False,
                 supports_tool_return_schema=False,
                 supports_json_schema_output=True,
+                # vLLM's guided decoding constrains the entire generation to the output schema, preventing
+                # function-tool calls from being emitted (https://github.com/pydantic/pydantic-ai/issues/6552).
+                supports_json_schema_output_with_function_tools=False,
                 supports_json_object_output=True,
                 native_output_requires_schema_in_instructions=True,
                 openai_chat_thinking_summary_false_body={'include_reasoning': False},

@@ -111,6 +111,15 @@ class ModelProfile(TypedDict, total=False):
     Relates to the `NativeOutput` output type.
     """
 
+    supports_json_schema_output_with_function_tools: bool
+    """Whether the model supports combining JSON schema output (`NativeOutput`) with function tools in the same request. Default: `True`.
+
+    Some providers (such as vLLM, whose guided decoding constrains the entire token stream to the output schema)
+    cannot combine `NativeOutput` with function tools. When `False`, `Model.prepare_request` raises a `UserError`
+    if a request combines `output_mode == 'native'` with `function_tools`, and `_default_structured_output_mode`
+    does not auto-select `'native'` when function tools are present.
+    """
+
     supports_json_object_output: bool
     """Whether the model supports a dedicated mode to enforce JSON output, without necessarily sending a schema. Default: `False`.
 

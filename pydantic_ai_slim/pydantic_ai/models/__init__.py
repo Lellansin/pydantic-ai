@@ -2015,10 +2015,45 @@ class Model(AbstractModel, Generic[InterfaceClient]):
             mode == 'tool'
             and model_request_parameters.output_tools
             and self.profile.get('supports_json_schema_output', False)
+            and (
+                not model_request_parameters.function_tools
+                or self.profile.get('supports_json_schema_output_with_function_tools', True)
+            )
             and self._forced_tool_choice_disables_thinking(model_settings, model_request_parameters)
         ):
             return 'native'
         return mode
+
+    def _validate_output_mode(self, params: ModelRequestParameters) -> None:
+        """Raise if the resolved output mode is unsupported by this model's profile."""
+        if params.output_mode == 'native' and not self.profile.get('supports_json_schema_output', False):
+            raise ModelFeatureUnsupportedError(
+                self.model_name, 'native_output', 'Native structured output is not supported by this model.'
+            )
+        if (
+            params.output_mode == 'native'
+            and params.function_tools
+            and not self.profile.get('supports_json_schema_output_with_function_tools', True)
+        ):
+            raise UserError(
+                'This model does not support `NativeOutput` and function tools at the same time. '
+                'Use `output_type=ToolOutput(...)` instead.'
+            )
+        if params.output_mode == 'tool' and not self.profile.get('supports_tools', True):
+            raise ModelFeatureUnsupportedError(
+                self.model_name, 'tool_output', 'Tool output is not supported by this model.'
+            )
+        if params.allow_text_output and not self.profile.get('supports_text_output', True):
+            raise ModelFeatureUnsupportedError(
+                self.model_name,
+                'text_output',
+                'Text output is not supported by this model. Give the agent one structured `output_type`, '
+                'such as a `BaseModel`, without `str`, `NativeOutput` or `PromptedOutput`.',
+            )
+        if params.allow_image_output and not self.profile.get('supports_image_output', False):
+            raise ModelFeatureUnsupportedError(
+                self.model_name, 'image_output', 'Image output is not supported by this model.'
+            )
 
     def _thinking_applies(self, thinking: ThinkingLevel) -> bool:
         """Whether `prepare_request` passes this unified `thinking` value on to the adapter, judged from the profile.
@@ -2194,25 +2229,7 @@ class Model(AbstractModel, Generic[InterfaceClient]):
             params = replace(params, instruction_parts=InstructionPart.sorted(parts))
 
         # Check if output mode is supported
-        if params.output_mode == 'native' and not self.profile.get('supports_json_schema_output', False):
-            raise ModelFeatureUnsupportedError(
-                self.model_name, 'native_output', 'Native structured output is not supported by this model.'
-            )
-        if params.output_mode == 'tool' and not self.profile.get('supports_tools', True):
-            raise ModelFeatureUnsupportedError(
-                self.model_name, 'tool_output', 'Tool output is not supported by this model.'
-            )
-        if params.allow_text_output and not self.profile.get('supports_text_output', True):
-            raise ModelFeatureUnsupportedError(
-                self.model_name,
-                'text_output',
-                'Text output is not supported by this model. Give the agent one structured `output_type`, '
-                'such as a `BaseModel`, without `str`, `NativeOutput` or `PromptedOutput`.',
-            )
-        if params.allow_image_output and not self.profile.get('supports_image_output', False):
-            raise ModelFeatureUnsupportedError(
-                self.model_name, 'image_output', 'Image output is not supported by this model.'
-            )
+        self._validate_output_mode(params)
 
         # Check native tools, handle fallback swap, and resolve deferred-tool visibility. A deferred
         # tool has to get here on its own account: one gated by an on-demand capability belongs to no
