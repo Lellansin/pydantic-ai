@@ -29,6 +29,7 @@ from pydantic_ai.messages import (
     ToolAvailabilityDeltaPart,
     ToolReturnPart,
     ToolsetInstructionSource,
+    _CapabilityInstructionPart,  # pyright: ignore[reportPrivateUsage]
 )
 from pydantic_ai.models import ModelRequestParameters
 from pydantic_ai.tools import RunContext, ToolDefinition
@@ -373,6 +374,12 @@ def _unset_newer_fields(obj: object) -> frozenset[str]:
     if isinstance(obj, CapabilityPart) and obj.compaction_survival is None:
         # A set policy stays in the key: it decides which parts later requests carry after a compaction.
         unset.add('compaction_survival')
+    if isinstance(obj, _CapabilityInstructionPart):
+        # Both decide whether `ReinjectSystemPrompt` replaces or removes the lowered prompt in later requests.
+        if obj.dynamic_ref is None:
+            unset.add('dynamic_ref')
+        if not obj.forwarded:
+            unset.add('forwarded')
     return frozenset(unset)
 
 

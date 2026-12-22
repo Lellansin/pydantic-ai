@@ -151,6 +151,7 @@ from pydantic_ai.messages import (
     RunInstructionSource,
     ToolResultSource,
     ToolsetInstructionSource,
+    _CapabilityInstructionPart,  # pyright: ignore[reportPrivateUsage]
     _PreparedToolsRecord,  # pyright: ignore[reportPrivateUsage]
 )
 from pydantic_ai.models import (
@@ -3163,6 +3164,44 @@ def test_cache_policy_keys_answered_by_only_when_set():
 
     assert 'answered_by' not in projected_part(None)
     assert projected_part('alice')['answered_by'] == 'alice'
+
+
+def test_cache_policy_keys_lowered_system_prompt_newer_fields_only_when_set():
+    """`dynamic_ref` and `forwarded` stay out of a lowered system prompt's key while unset (`None` and `False`), so
+    keys stay what they were before #16263, and stay in the key once set because `ReinjectSystemPrompt` reads both.
+    """
+
+    def projected_part(*, dynamic_ref: str | None = None, forwarded: bool = False) -> dict[str, Any]:
+        part = _CapabilityInstructionPart(
+            content=OperatorText('prompt'),
+            source=OperatorSource(),
+            dynamic_ref=dynamic_ref,
+            forwarded=forwarded,
+        )
+        [projected] = projected_cache_inputs({'messages': [ModelRequest(parts=[part])]})['messages']
+        return projected['parts'][0]
+
+    unset = projected_part()
+    assert 'dynamic_ref' not in unset
+    assert 'forwarded' not in unset
+    assert projected_part(dynamic_ref='ref-1')['dynamic_ref'] == 'ref-1'
+    assert projected_part(forwarded=True)['forwarded'] is True
+
+    cache_policy = PrefectAgentInputs()
+    mock_task_ctx = MagicMock()
+    base_part = _CapabilityInstructionPart(content=OperatorText('prompt'), source=OperatorSource())
+    base_request = ModelRequest(parts=[base_part], timestamp=datetime(2026, 1, 1, tzinfo=UTC))
+    base_key = cache_policy.compute_key(task_ctx=mock_task_ctx, inputs={'messages': [base_request]}, flow_parameters={})
+    dynamic_ref_request = replace(base_request, parts=[replace(base_part, dynamic_ref='ref-1')])
+    forwarded_request = replace(base_request, parts=[replace(base_part, forwarded=True)])
+    assert (
+        cache_policy.compute_key(task_ctx=mock_task_ctx, inputs={'messages': [dynamic_ref_request]}, flow_parameters={})
+        != base_key
+    )
+    assert (
+        cache_policy.compute_key(task_ctx=mock_task_ctx, inputs={'messages': [forwarded_request]}, flow_parameters={})
+        != base_key
+    )
 
 
 def test_cache_policy_excludes_timestamps_on_parts_outside_messages_module():
