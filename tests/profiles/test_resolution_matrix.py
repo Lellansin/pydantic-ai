@@ -155,6 +155,7 @@ _CANONICAL_DEFAULTS: dict[str, Any] = {
     'supports_text_output': True,
     'supports_tool_return_schema': False,
     'supports_json_schema_output': False,
+    'supports_json_schema_output_with_function_tools': True,
     'supports_json_object_output': False,
     'supports_image_output': False,
     'supports_inline_system_prompts': False,
@@ -3434,6 +3435,7 @@ def test_vllm_gpt_oss_hf_namespace():
         {
             'json_schema_transformer': _GptOssJsonSchemaTransformer,
             'supports_json_schema_output': True,
+            'supports_json_schema_output_with_function_tools': False,
             'supports_json_object_output': True,
             'supported_native_tools': frozenset(
                 {CodeExecutionTool, FileSearchTool, ImageGenerationTool, MCPServerTool, WebSearchTool}
@@ -3461,6 +3463,7 @@ def test_vllm_qwen_hf_namespace():
             'openai_chat_supports_document_input': False,
             'openai_chat_supports_multiple_system_messages': False,
             'supports_json_schema_output': True,
+            'supports_json_schema_output_with_function_tools': False,
             'supports_json_object_output': True,
             'native_output_requires_schema_in_instructions': True,
             'openai_chat_thinking_summary_false_body': {'include_reasoning': False},
@@ -3515,6 +3518,7 @@ def test_vllm_unknown_falls_back_to_overlay_only():
             'openai_chat_supports_document_input': False,
             'openai_chat_supports_multiple_system_messages': False,
             'supports_json_schema_output': True,
+            'supports_json_schema_output_with_function_tools': False,
             'supports_json_object_output': True,
             'native_output_requires_schema_in_instructions': True,
             'openai_chat_thinking_summary_false_body': {'include_reasoning': False},
@@ -4589,6 +4593,7 @@ def test_openai_compatible_qwen3_next():
                 'openai_chat_supports_document_input': False,
                 'openai_chat_supports_multiple_system_messages': False,
                 'supports_json_schema_output': True,
+                'supports_json_schema_output_with_function_tools': False,
                 'supports_json_object_output': True,
                 'native_output_requires_schema_in_instructions': True,
                 'openai_chat_thinking_summary_false_body': {'include_reasoning': False},

@@ -137,3 +137,27 @@ async def test_native_output_template_false():
     assert params
     assert params.prompted_output_template is False
     assert params.prompted_output_instructions is None
+
+
+async def test_default_output_mode_stays_tool_when_native_disallows_function_tools():
+    """`_default_structured_output_mode` does not switch `'tool'` to `'native'` when function tools are present
+    and `supports_json_schema_output_with_function_tools=False`."""
+    profile = ModelProfile(
+        supports_json_schema_output=True,
+        supports_json_schema_output_with_function_tools=False,
+        supports_thinking=True,
+        thinking_enabled_by_default=True,
+        forced_tool_choice_disables_thinking=True,
+    )
+    model = TestModel(profile=profile)
+    agent = Agent(model, output_type=City)
+
+    @agent.tool_plain
+    def lookup() -> str:
+        return 'Paris'
+
+    await agent.run('Paris')
+
+    params = model.last_model_request_parameters
+    assert params
+    assert params.output_mode == 'tool'
